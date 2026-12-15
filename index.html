@@ -70,9 +70,9 @@ h2{font-size:14px;color:var(--mut);letter-spacing:.04em;margin:34px 0 12px;font-
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script type="module">
 const T={
-  docx:{label:'Write',ext:'docx',c:'var(--w)',ch:'W',desc:'文章・レポート',lib:'https://cdn.jsdelivr.net/npm/docx-vanilla-viewer@2.1.1/+esm',fn:'createDocxViewer',mime:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'},
-  xlsx:{label:'Grid',ext:'xlsx',c:'var(--x)',ch:'G',desc:'表計算・データ集計',lib:'https://cdn.jsdelivr.net/npm/xlsx-vanilla-viewer@1.5.0/+esm',fn:'createXlsxViewer',mime:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'},
-  pptx:{label:'Deck',ext:'pptx',c:'var(--p)',ch:'D',desc:'スライド・プレゼン資料',lib:'https://cdn.jsdelivr.net/npm/pptx-vanilla-viewer@4.2.0/+esm',fn:'createPptxViewer',mime:'application/vnd.openxmlformats-officedocument.presentationml.presentation'}
+  docx:{label:'Write',ext:'docx',c:'var(--w)',ch:'W',desc:'文章・レポート',lib:'https://cdn.jsdelivr.net/npm/docx-vanilla-viewer@2.7.0/+esm',fn:'createDocxViewer',mime:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'},
+  xlsx:{label:'Grid',ext:'xlsx',c:'var(--x)',ch:'G',desc:'表計算・データ集計',lib:'https://cdn.jsdelivr.net/npm/xlsx-vanilla-viewer@2.3.1/+esm',fn:'createXlsxViewer',mime:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'},
+  pptx:{label:'Deck',ext:'pptx',c:'var(--p)',ch:'D',desc:'スライド・プレゼン資料',lib:'https://cdn.jsdelivr.net/npm/pptx-vanilla-viewer@4.14.1/+esm',fn:'createPptxViewer',mime:'application/vnd.openxmlformats-officedocument.presentationml.presentation'}
 };
 const $=id=>document.getElementById(id);
 const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -178,6 +178,21 @@ function schedule(){
   setStatus('保存中…');clearTimeout(timer);
   timer=setTimeout(flush,800);
 }
+const ALT={docx:[],pptx:[],xlsx:[]};
+async function loadMod(type,token){
+  const t=T[type];
+  const base=t.lib.replace(/@[^@/]+\/\+esm$/,'');
+  const urls=[t.lib,...ALT[type].map(v=>`${base}@${v}/+esm`)];
+  let last;
+  for(const u of urls){
+    for(let i=0;i<2;i++){
+      if(token!==openToken)throw new Error('cancelled');
+      setStatus('読み込み中… '+u.split('/npm/')[1]);
+      try{return await import(u+(i?'?retry=1':''))}catch(e){last=e;await new Promise(r=>setTimeout(r,800))}
+    }
+  }
+  throw last;
+}
 async function openFile(id){
   const token=++openToken;
   const f=await getOne(id);if(!f)return;
@@ -188,7 +203,7 @@ async function openFile(id){
   $('host').innerHTML='<div id="msg">読み込み中…</div>';
   show(true);
   try{
-    const mod=await import(t.lib);
+    const mod=await loadMod(f.type,token);
     if(token!==openToken)return;
     const err=e=>setStatus('エラー: '+(e&&e.message||e));
     const hostEl=document.createElement('div');hostEl.style.cssText='position:absolute;inset:0';
@@ -205,6 +220,7 @@ async function openFile(id){
       setStatus('読み込み完了');
     }
   }catch(err){
+    if(token!==openToken)return;
     $('host').innerHTML='<div id="msg"></div>';
     $('msg').textContent=`エディタを読み込めませんでした。\n${err.message||err}`;
     setStatus('読み込み失敗');
